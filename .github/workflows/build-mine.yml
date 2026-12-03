@@ -1,0 +1,38 @@
+name: Build ovo for GKI 6.6
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Maximize build space
+        uses: easimon/maximize-build-space@master
+        with:
+          root-reserve-mb: 8192
+          temp-reserve-mb: 2048
+          remove-dotnet: 'true'
+          remove-android: 'true'
+          remove-haskell: 'true'
+          remove-codeql: 'true'
+          remove-docker-images: 'true'
+      - uses: actions/checkout@v4
+      - name: Build
+        uses: ./
+        with:
+          arch: aarch64
+          tag: android15-6.6-2025-10
+          simple-tag: android15-6.6
+          version: "6.6.118"
+          fast_build: "false"
+          module-name: ovo
+          module-path: ovo
+      - name: Find ko
+        if: always()
+        run: find . -name "*.ko" -type f 2>/dev/null | head -20
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ovo-ko
+          path: "**/*.ko"
+          if-no-files-found: warn
