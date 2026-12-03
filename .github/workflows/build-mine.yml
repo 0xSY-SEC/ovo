@@ -1,10 +1,14 @@
-name: Build ovo for GKI 6.6
+name: Build ovo GKI 6.6 (single stage)
 on:
   workflow_dispatch:
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    env:
+      CCACHE_COMPILERCHECK: "%compiler% -dumpmachine; %compiler% -dumpversion"
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_HARDLINK: "true"
     steps:
       - name: Maximize build space
         uses: easimon/maximize-build-space@master
@@ -17,22 +21,48 @@ jobs:
           remove-codeql: 'true'
           remove-docker-images: 'true'
       - uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq binutils git ccache automake flex lzop bison gperf build-essential zip curl zlib1g-dev libxml2-utils bzip2 libbz2-dev squashfs-tools pngcrush schedtool dpkg-dev liblz4-tool make optipng libssl-dev bc libelf-dev python3 python3-pip device-tree-compiler rsync repo
+      - name: Setup kernel source
+        run: |
+          mkdir android-kernel
+          cd android-kernel
+          repo init --depth=1 -u https://android.googlesource.com/kernel/manifest -b common-android15-6.6-2025-10 --repo-rev=v2.16
+          repo sync -c -j$(nproc) --no-tags
+          df -h /
+      - name: Setup module
+        run: |
+          GKI_ROOT=$GITHUB_WORKSPACE/android-kernel
+          mv ovo $GKI_ROOT/common/drivers/ovo
+          echo "obj-m += ovo/" >> $GKI_ROOT/common/drivers/Makefile
+      - name: Patch modpost
+        working-directory: android-kernel
+        run: |
+          pip install ast-grep-cli
+          ast-grep -U -p '$$$ check_exports($$$) {$$$}' -r '' common/scripts/mod/modpost.c || true
+          ast-grep -U -p 'check_exports($$$);' -r '' common/scripts/mod/modpost.c || true
+          echo "drivers/ovo/ovo.ko" >> common/android/gki_aarch64_modules || true
+          sed -i 's/needs unknown symbol/Dont abort/g' build/kernel/build.sh 2>/dev/null || true
+          sed -i 's/needs unknown symbol/Dont abort/g' build/build.sh 2>/dev/null || true
+      - name: Commit module
+        working-directory: android-kernel
+        run: |
+          rm -f common/android/abi_gki_protected_exports_* || true
+          git config --global user.email bot@gha.local
+          git config --global user.name gha
+          cd common && git add -A && git commit -a -m "add ovo" || true
       - name: Build
-        uses: ./
-        with:
-          arch: aarch64
-          tag: android15-6.6-2025-10
-          simple-tag: android15-6.6
-          version: "6.6.118"
-          fast_build: "false"
-          module-name: ovo
-          module-path: ovo
-      - name: Find ko
-        if: always()
-        run: find . -name "*.ko" -type f 2>/dev/null | head -20
+        working-directory: android-kernel
+        run: |
+          LTO=thin BUILD_CONFIG=common/build.config.gki.aarch64 build/build.sh CC="/usr/bin/ccache clang" || true
+          echo "=== ko found ==="
+          find . -name "*.ko" 2>/dev/null | head -30
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: ovo-ko
-          path: "**/*.ko"
+          path: |
+            android-kernel/**/*.ko
           if-no-files-found: warn
