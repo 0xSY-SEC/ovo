@@ -1,16 +1,16 @@
-name: Build ovo GKI 6.6 (single stage)
+name: Build ovo GKI 6.6
 on:
   workflow_dispatch:
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 350
     env:
       CCACHE_COMPILERCHECK: "%compiler% -dumpmachine; %compiler% -dumpversion"
       CCACHE_NOHASHDIR: "true"
       CCACHE_HARDLINK: "true"
     steps:
-      - name: Maximize build space
+      - name: Free disk space
         uses: easimon/maximize-build-space@master
         with:
           root-reserve-mb: 8192
@@ -24,7 +24,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq binutils git ccache automake flex lzop bison gperf build-essential zip curl zlib1g-dev libxml2-utils bzip2 libbz2-dev squashfs-tools pngcrush schedtool dpkg-dev liblz4-tool make optipng libssl-dev bc libelf-dev python3 python3-pip device-tree-compiler rsync repo
+          sudo apt-get install -y -qq             binutils git ccache automake flex lzop bison gperf build-essential             zip curl zlib1g-dev libxml2-utils bzip2 libbz2-dev squashfs-tools             pngcrush schedtool dpkg-dev lz4 make optipng libssl-dev bc libelf-dev             python3 python3-pip device-tree-compiler rsync repo
       - name: Setup kernel source
         run: |
           mkdir android-kernel
@@ -40,7 +40,7 @@ jobs:
       - name: Patch modpost
         working-directory: android-kernel
         run: |
-          pip install ast-grep-cli
+          pip install ast-grep-cli --quiet
           ast-grep -U -p '$$$ check_exports($$$) {$$$}' -r '' common/scripts/mod/modpost.c || true
           ast-grep -U -p 'check_exports($$$);' -r '' common/scripts/mod/modpost.c || true
           echo "drivers/ovo/ovo.ko" >> common/android/gki_aarch64_modules || true
@@ -56,9 +56,13 @@ jobs:
       - name: Build
         working-directory: android-kernel
         run: |
-          LTO=thin BUILD_CONFIG=common/build.config.gki.aarch64 build/build.sh CC="/usr/bin/ccache clang" || true
+          set +e
+          LTO=thin BUILD_CONFIG=common/build.config.gki.aarch64 build/build.sh CC="/usr/bin/ccache clang"
+          echo "build exit: $?"
           echo "=== ko found ==="
           find . -name "*.ko" 2>/dev/null | head -30
+          echo "=== build log tail ==="
+          ls -la out/ 2>/dev/null | head
       - uses: actions/upload-artifact@v4
         if: always()
         with:
