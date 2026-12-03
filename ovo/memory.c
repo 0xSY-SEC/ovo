@@ -6,6 +6,7 @@
 #include <linux/tty.h>
 #include <linux/io.h>
 #include <linux/mm.h>
+#include <linux/highmem.h>
 #include <linux/memory.h>
 #include <linux/slab.h>
 #include <linux/uaccess.h>
@@ -324,14 +325,17 @@ int access_process_vm_by_pid(pid_t from, void __user*from_addr, pid_t to, void _
 
 int read_process_memory(pid_t pid, void *addr, void *dest, size_t size) {
 	phys_addr_t pa;
-	int ret;
-	void* mapped;
+	int ret = -EFAULT;          /* 必须初始化，否则返回栈垃圾 */
+	struct page *pg;
+	void *mapped;
 
 	if (!addr) {
 		pr_err("[ovo] addr is null: %s\n", __func__);
 		return -EINVAL;
 	}
-
+	if (size == 0 || size > 0x10000) {
+		return -EINVAL;      /* 单次上限 64KB，防越界 */
+	}
 	if (!access_ok(dest, size)) {
 		pr_err("[ovo] access_ok failed: %s\n", __func__);
 		return -EACCES;
@@ -339,21 +343,41 @@ int read_process_memory(pid_t pid, void *addr, void *dest, size_t size) {
 
 	ret = pid_vaddr_to_phy(pid, addr, &pa);
 	if (ret) {
-		pr_err("[ovo] pid_vaddr_to_phy failed: %s\n", __func__);
 		return ret;
 	}
-
-	if (pa && pfn_valid(__phys_to_pfn(pa)) && IS_VALID_PHYS_ADDR_RANGE(pa, size)){
-		mapped = phys_to_virt(pa);
-		if (!mapped) {
-			ret = -ENOMEM;
-		} else if (copy_to_user(dest, mapped, size)) {
-			ret = -EACCES;
-		} else {
-			ret = 0;
-		}
+	if (!pa) {
+		return -EFAULT;      /* 页不在内存 */
 	}
 
+	/* 关键：跨越页边界时，size 不能超过当前页剩余部分 */
+	if ((pa & (PAGE_SIZE - 1)) + size > PAGE_SIZE) {
+		size = PAGE_SIZE - (pa & (PAGE_SIZE - 1));
+		if (size == 0) return -EINVAL;
+	}
+
+	if (!pfn_valid(__phys_to_pfn(pa))) {
+		return -EFAULT;
+	}
+
+	/* 用 kmap_local_page 而不是 phys_to_virt：
+	 * phys_to_virt 对 highmem 页返回无效地址 → 读取即 panic */
+	pg = pfn_to_page(__phys_to_pfn(pa));
+	if (!pg) {
+		return -EFAULT;
+	}
+	mapped = kmap_local_page(pg);
+	if (!mapped) {
+		return -ENOMEM;
+	}
+	mapped = (char *)mapped + (pa & (PAGE_SIZE - 1));
+
+	if (copy_to_user(dest, mapped, size)) {
+		ret = -EACCES;
+	} else {
+		ret = 0;
+	}
+
+	kunmap_local((char *)mapped - (pa & (PAGE_SIZE - 1)));
 	return ret;
 }
 
