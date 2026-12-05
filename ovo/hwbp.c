@@ -32,14 +32,6 @@
 #define HWBP_MAX_SLOTS   8
 #define HWBP_MAX_HITS    16      /* 每个槽位保留最近 16 次命中 */
 
-struct hwbp_snap {
-	u64  pc;            /* 命中时的 PC */
-	u64  regs[31];      /* x0..x30 */
-	u64  sp;
-	u64  pstate;
-	u64  ts;            /* jiffies */
-};
-
 struct hwbp_slot {
 	int             used;
 	pid_t           pid;
