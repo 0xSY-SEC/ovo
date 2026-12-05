@@ -4,6 +4,7 @@
 #pragma GCC diagnostic ignored "-Wdeclaration-after-statement"
 
 #include "server.h"
+#include "hwbp.h"
 #include <linux/init.h>
 #include <linux/sched/mm.h>
 #include <linux/sched/signal.h>
@@ -228,7 +229,29 @@ static int ovo_getsockopt(struct socket *sock, int level, int optname,
 			ret = write_process_memory(os->pid, (void *) optval, (void *) optlen, level);
 			break;
 		}
-		case REMAP_MEMORY: {
+			case REQ_HWBP_ADD: {
+			ret = ovo_hwbp_add(os->pid, (struct hwbp_req __user *)optval);
+			break;
+		}
+		case REQ_HWBP_REMOVE: {
+			ret = ovo_hwbp_remove((int)level);
+			break;
+		}
+		case REQ_HWBP_STATUS: {
+			ret = ovo_hwbp_status((int)level, (struct hwbp_status __user *)optval);
+			break;
+		}
+		case REQ_HWBP_SETADDR: {
+			ret = ovo_hwbp_setaddr((int)level, (struct hwbp_req __user *)optval);
+			break;
+		}
+		case REQ_HWBP_DUMP: {
+			int nth = 0;
+			if (optlen) get_user(nth, (int __user *)optlen);
+			ret = ovo_hwbp_dump((int)level, nth, (struct hwbp_snap __user *)optval);
+			break;
+		}
+	case REMAP_MEMORY: {
 			if (atomic_cmpxchg(&os->remap_in_progress, 0, 1) != 0)
 				return -EBUSY;
 

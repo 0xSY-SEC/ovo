@@ -27,6 +27,13 @@
 #define REQ_WRITE_PROCESS_MEMORY 8
 #define REMAP_MEMORY 9
 
+/* HWBP（硬件断点）扩展 */
+#define REQ_HWBP_ADD      20
+#define REQ_HWBP_REMOVE   21
+#define REQ_HWBP_STATUS   22
+#define REQ_HWBP_SETADDR  23
+#define REQ_HWBP_DUMP     24
+
 #define CMD_TOUCH_CLICK_DOWN 1000
 #define CMD_TOUCH_CLICK_UP 1001
 #define CMD_TOUCH_MOVE 1006
