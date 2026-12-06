@@ -30,7 +30,7 @@
 
 #include "hwbp.h"
 
-#define HWBP_MAX_SLOTS   8
+#define HWBP_MAX_SLOTS   64
 #define HWBP_MAX_HITS    16      /* 每个槽位保留最近 16 次命中 */
 
 /* GKI 不导出 register_user_hw_breakpoint，用 kprobe 偷函数指针 */
