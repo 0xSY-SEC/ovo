@@ -26,6 +26,7 @@
 #include <linux/sched/task.h>
 #include <linux/uaccess.h>
 #include <linux/mm.h>
+#include <linux/kprobes.h>
 
 #include "hwbp.h"
 
@@ -134,7 +135,11 @@ static int install_slot(struct hwbp_slot *s, const struct hwbp_req *req)
 	if (hwbp_type_to_kernel(req->type, req->len, &attr))
 		goto err_put;
 
-	ev = register_user_hw_breakpoint(&attr, hwbp_triggered, s, task);
+	if (!fn_register && hwbp_resolve_syms()) {
+		pr_err("[ovo][hwbp] cannot resolve hw_breakpoint symbols\n");
+		goto err_put;
+	}
+	ev = fn_register(&attr, hwbp_triggered, s, task);
 	if (IS_ERR(ev)) {
 		ret = PTR_ERR(ev);
 		goto err_put;
@@ -164,8 +169,8 @@ static void uninstall_slot(struct hwbp_slot *s)
 	if (!s->used)
 		return;
 	atomic_set(&s->enabled, 0);
-	if (s->ev) {
-		unregister_hw_breakpoint(s->ev);
+	if (s->ev && fn_unregister) {
+		fn_unregister(s->ev);
 		s->ev = NULL;
 	}
 	if (s->task) {
