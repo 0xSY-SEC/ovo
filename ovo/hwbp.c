@@ -33,6 +33,40 @@
 #define HWBP_MAX_SLOTS   8
 #define HWBP_MAX_HITS    16      /* 每个槽位保留最近 16 次命中 */
 
+/* GKI 不导出 register_user_hw_breakpoint，用 kprobe 偷函数指针 */
+typedef struct perf_event *(*register_user_hw_breakpoint_fn)(
+        struct perf_event_attr *attr,
+        perf_overflow_handler_t triggered,
+        void *context,
+        struct task_struct *task);
+typedef void (*unregister_hw_breakpoint_fn)(struct perf_event *bp);
+
+static register_user_hw_breakpoint_fn  fn_register = NULL;
+static unregister_hw_breakpoint_fn     fn_unregister = NULL;
+
+static struct kprobe kp_reg = { .symbol_name = "register_user_hw_breakpoint" };
+static struct kprobe kp_unreg = { .symbol_name = "unregister_hw_breakpoint" };
+
+static int hwbp_resolve_syms(void)
+{
+	if (fn_register && fn_unregister)
+		return 0;
+	if (register_kprobe(&kp_reg))
+		return -1;
+	fn_register = (register_user_hw_breakpoint_fn)kp_reg.addr;
+	unregister_kprobe(&kp_reg);
+
+	if (register_kprobe(&kp_unreg))
+		return -1;
+	fn_unregister = (unregister_hw_breakpoint_fn)kp_unreg.addr;
+	unregister_kprobe(&kp_unreg);
+
+	pr_info("[ovo][hwbp] resolved register=%p unregister=%p\n",
+		fn_register, fn_unregister);
+	return 0;
+}
+
+
 struct hwbp_slot {
 	int             used;
 	pid_t           pid;
