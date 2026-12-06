@@ -114,7 +114,7 @@ static int install_slot(struct hwbp_slot *s, const struct hwbp_req *req)
 	struct perf_event_attr attr;
 	struct task_struct *task;
 	struct perf_event *ev;
-	int ret;
+	int ret = 0;
 
 	rcu_read_lock();
 	task = pid_task(find_vpid(req->tid), PIDTYPE_PID);
